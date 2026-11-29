@@ -1,14 +1,11 @@
 import type LoginData from "@/models/LoginData";
 import type LoginResponseData from "@/models/LoginResponseData";
 import type User from "@/models/User";
-import { loginUser, logoutUser } from "@/services/AuthService";
+import { loginUser, logoutUser, refreshToken } from "@/services/AuthService";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
 const LOCAL_KEY = "app_state";
-//type AuthStatus = "idle" | "authenticating" | "authenticated" | "anonymous";
-
-//global authstate:
 
 type AuthState = {
   accessToken: string | null;
@@ -16,10 +13,11 @@ type AuthState = {
   user: User | null;
   authStatus: boolean;
   authLoading: boolean;
+  authInitialized: boolean;
   login: (loginData: LoginData) => Promise<LoginResponseData>;
-  logout: (silent?: boolean) => void;
+  restoreSession: () => Promise<void>;
+  logout: (silent?: boolean) => Promise<void>;
   checkLogin: () => boolean;
-
   changeLocalLoginData: (
     accessToken: string,
     user: User,
@@ -27,7 +25,6 @@ type AuthState = {
   ) => void;
 };
 
-//main logic for global state
 const useAuth = create<AuthState>()(
   persist(
     (set, get) => ({
@@ -36,6 +33,7 @@ const useAuth = create<AuthState>()(
       user: null,
       authStatus: false,
       authLoading: false,
+      authInitialized: false,
 
       changeLocalLoginData: (accessToken, user, authStatus) => {
         set({
@@ -43,48 +41,97 @@ const useAuth = create<AuthState>()(
           tenantId: user.tenantId,
           user,
           authStatus,
+          authInitialized: true,
         });
       },
+
       login: async (loginData) => {
-        set({ authLoading: true });
+        set({
+          accessToken: null,
+          user: null,
+          authStatus: false,
+          authLoading: true,
+        });
         try {
-          const loginResponseData = await loginUser(loginData);
+          const response = await loginUser(loginData);
           set({
-            accessToken: loginResponseData.accessToken,
-            tenantId: loginResponseData.user.tenantId,
-            user: loginResponseData.user,
+            accessToken: response.accessToken,
+            tenantId: response.user.tenantId,
+            user: response.user,
             authStatus: true,
+            authInitialized: true,
           });
-          return loginResponseData;
+          return response;
         } finally {
-          set({
-            authLoading: false,
-          });
+          set({ authLoading: false });
         }
       },
-      logout: async () => {
+
+      restoreSession: async () => {
+        if (get().authInitialized || get().authLoading) return;
+
+        const tenantId = get().tenantId;
+        if (!tenantId) {
+          set({ authInitialized: true });
+          return;
+        }
+
+        set({ authLoading: true });
         try {
+          const response = await refreshToken(tenantId);
           set({
-            authLoading: true,
+            accessToken: response.accessToken,
+            tenantId: response.user.tenantId,
+            user: response.user,
+            authStatus: true,
           });
+        } catch {
+          set({
+            accessToken: null,
+            tenantId: null,
+            user: null,
+            authStatus: false,
+          });
+        } finally {
+          set({ authLoading: false, authInitialized: true });
+        }
+      },
+
+      logout: async () => {
+        set({
+          accessToken: null,
+          user: null,
+          authStatus: false,
+          authLoading: true,
+        });
+        try {
           await logoutUser();
         } catch {
-          // Clear the local session even when the server cannot revoke the cookie.
+          // Local credentials are cleared even when the server cannot be reached.
           console.warn("Server logout failed; local auth state was cleared.");
         } finally {
           set({
             accessToken: null,
             tenantId: null,
             user: null,
-            authLoading: false,
             authStatus: false,
+            authLoading: false,
+            authInitialized: true,
           });
         }
       },
+
       checkLogin: () => Boolean(get().accessToken && get().authStatus),
     }),
-
-    { name: LOCAL_KEY },
+    {
+      name: LOCAL_KEY,
+      version: 2,
+      // The tenant code is not a credential and is needed to send the refresh request.
+      // Access tokens and user data stay in memory only.
+      partialize: (state) => ({ tenantId: state.tenantId }),
+      // Discard the previous persisted access token and user object on upgrade.
+      migrate: () => ({ tenantId: null }),
+    },
   ),
 );
 

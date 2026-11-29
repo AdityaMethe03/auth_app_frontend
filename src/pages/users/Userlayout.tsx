@@ -1,35 +1,24 @@
 import { useEffect } from "react";
 import useAuth from "@/auth/store";
 import { Navigate, Outlet } from "react-router";
-import { refreshToken } from "@/services/AuthService";
-import toast from "react-hot-toast";
+import { Spinner } from "@/components/ui/spinner";
 
 function Userlayout() {
   const checkLogin = useAuth((state) => state.checkLogin);
-  const accessToken = useAuth((state) => state.accessToken);
-  const user = useAuth((state) => state.user);
-  const changeLocalLoginData = useAuth((state) => state.changeLocalLoginData);
+  const authInitialized = useAuth((state) => state.authInitialized);
+  const restoreSession = useAuth((state) => state.restoreSession);
 
   useEffect(() => {
-    // Refresh once for persisted sessions created before permissions were returned.
-    if (!accessToken || !user || user.permissions !== undefined) return;
+    void restoreSession();
+  }, [restoreSession]);
 
-    let cancelled = false;
-    refreshToken()
-      .then((response) => {
-        if (!cancelled) {
-          changeLocalLoginData(response.accessToken, response.user, true);
-        }
-      })
-      .catch(() => {
-        toast.error("Your session has ended. Please sign in again.");
-        void useAuth.getState().logout();
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [accessToken, user, changeLocalLoginData]);
+  if (!authInitialized) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <Spinner />
+      </div>
+    );
+  }
 
   if (checkLogin())
     return (

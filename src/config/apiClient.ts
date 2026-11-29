@@ -1,8 +1,8 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import useAuth from "@/auth/store";
 import { refreshToken } from "@/services/AuthService";
 import axios from "axios";
 import toast from "react-hot-toast";
+import type LoginResponseData from "@/models/LoginResponseData";
 
 const apiClient = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || "http://localhost:8787/api/v1",
@@ -15,11 +15,13 @@ const apiClient = axios.create({
 
 //every request: before
 apiClient.interceptors.request.use((config) => {
-  const accessToken = useAuth.getState().accessToken;
-  if (accessToken) {
+  const isAuthEndpoint = config.url?.includes("/auth/") ?? false;
+  const { accessToken, tenantId } = useAuth.getState();
+  if (!isAuthEndpoint && accessToken) {
     config.headers.Authorization = `Bearer ${accessToken}`;
+  } else {
+    delete config.headers.Authorization;
   }
-  const tenantId = useAuth.getState().tenantId;
   const configuredTenant = config.headers["X-G-APP-Tenant-Id"];
   if (!configuredTenant && tenantId) {
     config.headers["X-G-APP-Tenant-Id"] = tenantId;
@@ -28,9 +30,8 @@ apiClient.interceptors.request.use((config) => {
   return config;
 });
 
-let isRefreshing = false;
 let sessionLogoutStarted = false;
-let pending: any[] = [];
+let activeRefresh: Promise<LoginResponseData> | null = null;
 
 function endSession() {
   if (sessionLogoutStarted) return;
@@ -39,13 +40,13 @@ function endSession() {
   void useAuth.getState().logout();
 }
 
-function queueRequest(cb: any) {
-  pending.push(cb);
-}
-
-function resolveQueue(newToken: string) {
-  pending.forEach((cb) => cb(newToken));
-  pending = [];
+function refreshAccessToken() {
+  if (!activeRefresh) {
+    activeRefresh = refreshToken().finally(() => {
+      activeRefresh = null;
+    });
+  }
+  return activeRefresh;
 }
 
 // response interceptors
@@ -93,21 +94,8 @@ apiClient.interceptors.response.use(
 
     original._retry = true;
     //we will try to refresh the token:
-    if (isRefreshing) {
-      return new Promise((resolve, reject) => {
-        queueRequest((newToken: string) => {
-          if (!newToken) return reject();
-          original.headers.Authorization = `Bearer ${newToken}`;
-          resolve(apiClient(original));
-        });
-      });
-    }
-
-    //start refresh
-    isRefreshing = true;
-
     try {
-      const loginResponse = await refreshToken();
+      const loginResponse = await refreshAccessToken();
       const newToken = loginResponse.accessToken;
       if (!newToken) throw new Error("no access token received");
       useAuth
@@ -117,16 +105,11 @@ apiClient.interceptors.response.use(
           loginResponse.user,
           true,
         );
-      //
-      resolveQueue(newToken);
       original.headers.Authorization = `Bearer ${newToken}`;
       return apiClient(original);
     } catch (error) {
-      resolveQueue("null");
       endSession();
       return Promise.reject(error);
-    } finally {
-      isRefreshing = false;
     }
   },
 );
