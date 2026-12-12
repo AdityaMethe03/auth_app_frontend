@@ -36,9 +36,9 @@ export const getCurrentUser = async (emailId: string | undefined) => {
   return response.data;
 };
 
-export const getAllUsers = async (tenantId?: string) => {
+export const getAllUsers = async (tenantId: string) => {
   const response = await apiClient.get<User[]>("/users/lookup/search/all", {
-    headers: tenantId ? { "X-G-APP-Tenant-Id": tenantId } : undefined,
+    params: { tenantId },
   });
   return response.data;
 };
@@ -77,9 +77,9 @@ export const deleteManagedUser = async (userId: string, tenantId?: string) => {
   });
 };
 
-export const getAllRoles = async (tenantId?: string) => {
+export const getAllRoles = async (tenantId: string) => {
   const response = await apiClient.get<Role[]>("/role/lookup/search/all", {
-    headers: tenantId ? { "X-G-APP-Tenant-Id": tenantId } : undefined,
+    params: { tenantId },
   });
   return response.data;
 };

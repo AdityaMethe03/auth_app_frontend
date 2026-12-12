@@ -1,20 +1,15 @@
 import { Button } from "./ui/button";
-import { NavLink, useNavigate } from "react-router";
+import { NavLink } from "react-router";
 import useAuth from "@/auth/store";
-import { hasPermission } from "@/auth/permissions";
 import { House } from "lucide-react";
+import LogoutAction from "@/components/LogoutAction";
 
 function Navbar() {
   const checkLogin = useAuth((state) => state.checkLogin);
   const user = useAuth((state) => state.user);
-  const canManageUsers = hasPermission(user, "USER:READ");
-  const canViewRoles = hasPermission(user, "ROLE:READ");
-  const canViewTenants = hasPermission(user, "TENANT:READ");
-  const logout = useAuth((state) => state.logout);
-  const navigate = useNavigate();
 
   return (
-    <nav className="py-5  dark:border-b border-gray-700 md:py-0 flex md:flex-row gap-4 md:gap-0 flex-col md:h-14 justify-around items-center    ">
+    <nav className="sticky top-0 z-50 flex min-h-14 w-full flex-col items-center justify-between gap-4 border-b border-border bg-background px-5 py-3 md:h-14 md:flex-row md:gap-6 md:py-0">
       {/* brand */}
       <div className="font-semibold items-center flex gap-2">
         <span className="inline-block text-center h-6 w-6 rounded-md bg-gradient-to-r from-primary to-primary/40">
@@ -29,26 +24,15 @@ function Navbar() {
         )}
       </div>
 
-      <div className="flex gap-4 items-center">
+      <div className="flex items-center gap-4 self-end md:self-auto">
         {checkLogin() ? (
           <>
-            <NavLink to={"/dashboard/profile"}>{user?.name}</NavLink>
+            <span className="max-w-64 truncate text-sm text-muted-foreground">
+              Welcome, {user?.name}
+            </span>
 
-            {canManageUsers && <NavLink to="/dashboard/admin/users">Users</NavLink>}
-            {canViewRoles && <NavLink to="/dashboard/admin/roles">Roles</NavLink>}
-            {canViewTenants && <NavLink to="/dashboard/admin/tenants">Tenants</NavLink>}
-
-            <Button
-              onClick={() => {
-                logout();
-                navigate("/");
-              }}
-              size={"sm"}
-              className="cursor-pointer"
-              variant={"outline"}
-            >
-              Logout
-            </Button>
+            <span aria-hidden="true" className="h-6 border-l border-border" />
+            <LogoutAction variant="icon" />
           </>
         ) : (
           <>

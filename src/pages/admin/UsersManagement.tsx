@@ -19,14 +19,18 @@ import {
 } from "@/services/AuthService";
 import toast from "react-hot-toast";
 import { getApiErrorMessage } from "@/lib/apiError";
+import ManagementHeader from "@/components/admin/ManagementHeader";
 
 function UsersManagement() {
   const currentUser = useAuth((state) => state.user);
   const changeLocalLoginData = useAuth((state) => state.changeLocalLoginData);
   const accessToken = useAuth((state) => state.accessToken);
-  const isPlatformAdmin =
-    currentUser?.tenantId === "SYSTEM" && currentUser.roles?.includes("SUDO_ADMIN");
-  const targetTenantId = isPlatformAdmin ? "SYSTEM" : currentUser?.tenantId;
+  const isPlatformAdmin = Boolean(
+    currentUser?.tenantId === "SYSTEM" && currentUser.roles?.includes("SUDO_ADMIN"),
+  );
+  const [selectedTenantId, setSelectedTenantId] = useState("");
+  const [tenantsLoaded, setTenantsLoaded] = useState(!isPlatformAdmin);
+  const targetTenantId = isPlatformAdmin ? selectedTenantId : currentUser?.tenantId;
   const canCreate = hasPermission(currentUser, "USER:WRITE");
   const canUpdate = hasPermission(currentUser, "USER:UPDATE");
   const canDelete = hasPermission(currentUser, "USER:DELETE");
@@ -49,6 +53,25 @@ function UsersManagement() {
   const [password, setPassword] = useState("");
   const [enabled, setEnabled] = useState(true);
   const [status, setStatus] = useState<User["status"]>("ACTIVE");
+
+  useEffect(() => {
+    if (!isPlatformAdmin) {
+      setTenantsLoaded(true);
+      return;
+    }
+    setTenantsLoaded(false);
+    getAllTenants()
+      .then((tenantRows) => {
+        setTenants(tenantRows);
+        setSelectedTenantId((current) =>
+          tenantRows.some((tenant) => tenant.tenantCode === current)
+            ? current
+            : tenantRows[0]?.tenantCode ?? "",
+        );
+      })
+      .catch((error) => toast.error(getApiErrorMessage(error, "Unable to load tenants.")))
+      .finally(() => setTenantsLoaded(true));
+  }, [isPlatformAdmin]);
 
   const availableCreateRoles = useMemo(
     () => roles.filter((role) =>
@@ -78,22 +101,27 @@ function UsersManagement() {
   }, [search, users]);
 
   const loadData = useCallback(async () => {
+    if (isPlatformAdmin && !tenantsLoaded) return;
+    if (!targetTenantId) {
+      setUsers([]);
+      setRoles([]);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
-      const [userRows, roleRows, tenantRows] = await Promise.all([
+      const [userRows, roleRows] = await Promise.all([
         getAllUsers(targetTenantId),
         hasPermission(currentUser, "ROLE:READ") ? getAllRoles(targetTenantId) : Promise.resolve([]),
-        isPlatformAdmin ? getAllTenants() : Promise.resolve([]),
       ]);
       setUsers(userRows);
       setRoles(roleRows);
-      setTenants(tenantRows);
     } catch (error) {
       toast.error(getApiErrorMessage(error, "Unable to load users."));
     } finally {
       setLoading(false);
     }
-  }, [currentUser, isPlatformAdmin, targetTenantId]);
+  }, [currentUser, isPlatformAdmin, targetTenantId, tenantsLoaded]);
 
   useEffect(() => {
     void loadData();
@@ -108,7 +136,9 @@ function UsersManagement() {
   }
 
   function openCreateDialog() {
-    const tenantId = isPlatformAdmin ? "SYSTEM" : (targetTenantId ?? "");
+    const tenantId = isPlatformAdmin
+      ? selectedTenantId || tenants.find((tenant) => tenant.status === "ACTIVE")?.tenantCode || ""
+      : (targetTenantId ?? "");
     setCreateTenantId(tenantId);
     const defaultRole = defaultRoleForTenant(tenantId);
     setNewRoles(defaultRole ? [defaultRole] : []);
@@ -202,16 +232,19 @@ function UsersManagement() {
 
   return (
     <main className="mx-auto max-w-7xl space-y-6 p-6">
-      <header className="flex flex-wrap items-end justify-between gap-4">
+      <ManagementHeader
+        title="User Management"
+        description={isPlatformAdmin ? "Manage users across all tenants." : "Create accounts and manage user access."}
+        isPlatformAdmin={Boolean(isPlatformAdmin)}
+        tenants={tenants}
+        selectedTenantId={selectedTenantId}
+        onTenantChange={setSelectedTenantId}
+      />
+      {canCreate && (
         <div>
-          <p className="text-sm text-muted-foreground">Administration</p>
-          <h1 className="text-3xl font-bold">Users</h1>
-          <p className="mt-1 text-muted-foreground">
-            {isPlatformAdmin ? "Manage users across all tenants." : "Create accounts and manage user access."}
-          </p>
+          <Button onClick={openCreateDialog}>Create user</Button>
         </div>
-        {canCreate && <Button onClick={openCreateDialog}>Create user</Button>}
-      </header>
+      )}
 
       <Card>
         <CardHeader className="flex flex-row items-center justify-between gap-4">
@@ -220,7 +253,7 @@ function UsersManagement() {
         </CardHeader>
         <CardContent>
           {loading ? <p className="py-8 text-center text-muted-foreground">Loading users…</p> : (
-            <div className="overflow-x-auto">
+            <div className="table-scrollbar overflow-x-auto">
               <table className="w-full min-w-[900px] text-left text-sm">
                 <thead className="border-b text-muted-foreground">
                   <tr>
@@ -257,7 +290,7 @@ function UsersManagement() {
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
         <DialogContent><DialogHeader><DialogTitle>Create user</DialogTitle></DialogHeader>
           <form className="space-y-4" onSubmit={handleCreate}>
-            {isPlatformAdmin && <div className="space-y-2"><Label htmlFor="new-user-tenant">Tenant</Label><select id="new-user-tenant" className="w-full rounded-md border bg-background px-3 py-2 text-sm" value={createTenantId} onChange={(event) => changeCreateTenant(event.target.value)}>{tenants.filter((tenant) => tenant.status === "ACTIVE").map((tenant) => <option key={tenant.tenantCode} value={tenant.tenantCode}>{tenant.name} ({tenant.tenantCode})</option>)}</select></div>}
+            {isPlatformAdmin && <div className="space-y-2"><Label htmlFor="new-user-tenant">Tenant</Label><select id="new-user-tenant" className="select-with-chevron w-full rounded-md border bg-background px-3 py-2 text-sm" value={createTenantId} onChange={(event) => changeCreateTenant(event.target.value)}>{tenants.filter((tenant) => tenant.status === "ACTIVE").map((tenant) => <option key={tenant.tenantCode} value={tenant.tenantCode}>{tenant.name} ({tenant.tenantCode})</option>)}</select></div>}
             <div><Label htmlFor="new-user-name">Name</Label><Input id="new-user-name" value={name} onChange={(event) => setName(event.target.value)} required /></div>
             <div><Label htmlFor="new-user-email">Email</Label><Input id="new-user-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} required /></div>
             <div><Label htmlFor="new-user-password">Temporary password</Label><Input id="new-user-password" type="password" minLength={8} value={password} onChange={(event) => setPassword(event.target.value)} required /></div>
@@ -272,7 +305,7 @@ function UsersManagement() {
           <form className="space-y-4" onSubmit={handleUpdate}>
             <div><Label htmlFor="edit-user-name">Name</Label><Input id="edit-user-name" value={name} onChange={(event) => setName(event.target.value)} required /></div>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={enabled} onChange={(event) => setEnabled(event.target.checked)} /> Account enabled</label>
-            <div className="space-y-2"><Label htmlFor="edit-user-status">Status</Label><select id="edit-user-status" className="w-full rounded-md border bg-background px-3 py-2 text-sm" value={status} onChange={(event) => setStatus(event.target.value as User["status"])}>{["ACTIVE", "PENDING", "REVIEW", "INACTIVE", "DELETED"].map((value) => <option key={value} value={value}>{value}</option>)}</select></div>
+            <div className="space-y-2"><Label htmlFor="edit-user-status">Status</Label><select id="edit-user-status" className="select-with-chevron w-full rounded-md border bg-background px-3 py-2 text-sm" value={status} onChange={(event) => setStatus(event.target.value as User["status"])}>{["ACTIVE", "PENDING", "REVIEW", "INACTIVE", "DELETED"].map((value) => <option key={value} value={value}>{value}</option>)}</select></div>
             <div><Label>Roles</Label><div className="max-h-72 space-y-2 overflow-y-auto">
               {editableRoles.map((role) => <label key={role.id} className="flex items-center gap-2 rounded-md border p-3 text-sm"><input type="checkbox" checked={assignedRoles.includes(role.identifier)} onChange={(event) => setAssignedRoles((current) => event.target.checked ? [...current, role.identifier] : current.filter((identifier) => identifier !== role.identifier))} /><span><span className="font-medium">{role.name}</span><span className="ml-2 text-muted-foreground">{role.permissions?.length ?? 0} permissions</span></span></label>)}
               {!isPlatformAdmin && editingUser?.roles?.includes("SYS_ADMIN") && <label className="flex items-center gap-2 rounded-md border p-3 text-sm opacity-70"><input type="checkbox" checked disabled /><span><span className="font-medium">SYS_ADMIN</span><span className="ml-2 text-muted-foreground">Only SUDO_ADMIN can change this role</span></span></label>}

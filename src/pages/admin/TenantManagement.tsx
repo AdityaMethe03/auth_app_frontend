@@ -77,9 +77,8 @@ export default function TenantManagement() {
     <main className="mx-auto max-w-7xl space-y-6 p-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-sm text-muted-foreground">Platform administration</p>
-          <h1 className="text-3xl font-bold">Tenants</h1>
-          <p className="mt-1 text-muted-foreground">Create tenant spaces and record their primary contact.</p>
+          <h1 className="text-2xl font-bold">Tenant Management</h1>
+          <p className="mt-1 text-sm text-muted-foreground">Create tenant spaces and record their primary contact.</p>
         </div>
         <Button onClick={() => setDialogOpen(true)}>Create tenant</Button>
       </header>
@@ -88,7 +87,7 @@ export default function TenantManagement() {
         <CardHeader><CardTitle>Tenant directory</CardTitle></CardHeader>
         <CardContent>
           {loading ? <p className="py-8 text-center text-muted-foreground">Loading tenants…</p> : (
-            <div className="overflow-x-auto">
+            <div className="table-scrollbar overflow-x-auto">
               <table className="w-full min-w-[1120px] text-left text-sm">
                 <thead className="border-b text-muted-foreground">
                   <tr><th className="p-3">Tenant</th><th className="p-3">Code</th><th className="p-3">Contact person</th><th className="p-3">Contact email</th><th className="p-3">Contact number</th><th className="p-3">Status</th><th className="p-3 text-right">Actions</th></tr>

@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import useAuth from "@/auth/store";
 import { Navigate, Outlet } from "react-router";
 import { Spinner } from "@/components/ui/spinner";
+import DashboardSidebar from "@/components/DashboardSidebar";
 
 function Userlayout() {
   const checkLogin = useAuth((state) => state.checkLogin);
@@ -22,8 +23,11 @@ function Userlayout() {
 
   if (checkLogin())
     return (
-      <div>
-        <Outlet />
+      <div className="md:flex">
+        <DashboardSidebar />
+        <main className="min-w-0 flex-1">
+          <Outlet />
+        </main>
       </div>
     );
   else return <Navigate to={"/login"} />;

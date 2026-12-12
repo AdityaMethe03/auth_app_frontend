@@ -12,6 +12,7 @@ import type { Permission, PermissionAction, PermissionEntity } from "@/models/Pe
 import { createRole, deleteRole, getAllRoles, getAllTenants, updateRole, type Tenant } from "@/services/AuthService";
 import toast from "react-hot-toast";
 import { getApiErrorMessage } from "@/lib/apiError";
+import ManagementHeader from "@/components/admin/ManagementHeader";
 
 const ENTITIES: PermissionEntity[] = ["USER", "ROLE"];
 const ACTIONS: PermissionAction[] = ["READ", "WRITE", "UPDATE", "DELETE"];
@@ -19,8 +20,12 @@ const STATUSES: RoleStatus[] = ["ACTIVE", "PENDING", "REVIEW", "INACTIVE", "DELE
 
 function RolesManagement() {
   const user = useAuth((state) => state.user);
-  const isPlatformAdmin = user?.tenantId === "SYSTEM" && user.roles?.includes("SUDO_ADMIN");
-  const tenantId = isPlatformAdmin ? "SYSTEM" : user?.tenantId;
+  const isPlatformAdmin = Boolean(
+    user?.tenantId === "SYSTEM" && user.roles?.includes("SUDO_ADMIN"),
+  );
+  const [selectedTenantId, setSelectedTenantId] = useState("");
+  const [tenantsLoaded, setTenantsLoaded] = useState(!isPlatformAdmin);
+  const tenantId = isPlatformAdmin ? selectedTenantId : user?.tenantId;
   const canCreate = hasPermission(user, "ROLE:WRITE");
   const canUpdate = hasPermission(user, "ROLE:UPDATE");
   const canDelete = hasPermission(user, "ROLE:DELETE");
@@ -37,6 +42,25 @@ function RolesManagement() {
   const [status, setStatus] = useState<RoleStatus>("ACTIVE");
   const [permissions, setPermissions] = useState<Permission[]>([]);
 
+  useEffect(() => {
+    if (!isPlatformAdmin) {
+      setTenantsLoaded(true);
+      return;
+    }
+    setTenantsLoaded(false);
+    getAllTenants()
+      .then((tenantRows) => {
+        setTenants(tenantRows);
+        setSelectedTenantId((current) =>
+          tenantRows.some((tenant) => tenant.tenantCode === current)
+            ? current
+            : tenantRows[0]?.tenantCode ?? "",
+        );
+      })
+      .catch((error) => toast.error(getApiErrorMessage(error, "Unable to load tenants.")))
+      .finally(() => setTenantsLoaded(true));
+  }, [isPlatformAdmin]);
+
   const visibleRoles = useMemo(() => {
     const query = search.trim().toLowerCase();
     return query
@@ -45,20 +69,22 @@ function RolesManagement() {
   }, [roles, search]);
 
   const loadRoles = useCallback(async () => {
+    if (isPlatformAdmin && !tenantsLoaded) return;
+    if (!tenantId) {
+      setRoles([]);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
-      const [roleRows, tenantRows] = await Promise.all([
-        getAllRoles(tenantId),
-        isPlatformAdmin ? getAllTenants() : Promise.resolve([]),
-      ]);
+      const roleRows = await getAllRoles(tenantId);
       setRoles(roleRows);
-      setTenants(tenantRows);
     } catch (error) {
       toast.error(getApiErrorMessage(error, "Unable to load roles."));
     } finally {
       setLoading(false);
     }
-  }, [isPlatformAdmin, tenantId]);
+  }, [isPlatformAdmin, tenantId, tenantsLoaded]);
 
   useEffect(() => {
     void loadRoles();
@@ -66,7 +92,9 @@ function RolesManagement() {
 
   function beginCreate() {
     setEditingRole(null);
-    setCreateTenantId(isPlatformAdmin ? "SYSTEM" : (tenantId ?? ""));
+    setCreateTenantId(isPlatformAdmin
+      ? selectedTenantId || tenants[0]?.tenantCode || ""
+      : (tenantId ?? ""));
     setRoleIdentifier("");
     setRoleName("");
     setStatus("ACTIVE");
@@ -133,14 +161,19 @@ function RolesManagement() {
 
   return (
     <main className="mx-auto max-w-7xl space-y-6 p-6">
-      <header className="flex flex-wrap items-end justify-between gap-4">
+      <ManagementHeader
+        title="Role Management"
+        description={isPlatformAdmin ? "Manage roles across all tenants." : "Define which actions each role can perform."}
+        isPlatformAdmin={Boolean(isPlatformAdmin)}
+        tenants={tenants}
+        selectedTenantId={selectedTenantId}
+        onTenantChange={setSelectedTenantId}
+      />
+      {canCreate && (
         <div>
-          <p className="text-sm text-muted-foreground">Administration</p>
-          <h1 className="text-3xl font-bold">Roles & permissions</h1>
-          <p className="mt-1 text-muted-foreground">{isPlatformAdmin ? "Manage roles across all tenants." : "Define which actions each role can perform."}</p>
+          <Button onClick={beginCreate}>Create role</Button>
         </div>
-        {canCreate && <Button onClick={beginCreate}>Create role</Button>}
-      </header>
+      )}
 
       <Card>
         <CardHeader className="flex flex-row items-center justify-between gap-4">
@@ -149,7 +182,7 @@ function RolesManagement() {
         </CardHeader>
         <CardContent>
           {loading ? <p className="py-8 text-center text-muted-foreground">Loading roles…</p> : (
-            <div className="overflow-x-auto">
+            <div className="table-scrollbar overflow-x-auto">
               <table className="w-full min-w-[1000px] text-left text-sm">
                 <thead className="border-b text-muted-foreground">
                   <tr>{isPlatformAdmin && <th className="p-3">Tenant code</th>}<th className="p-3">Role</th><th className="p-3">Identifier</th><th className="p-3">Type</th><th className="p-3">Status</th><th className="p-3">Permissions</th><th className="p-3 text-right">Actions</th></tr>
@@ -163,7 +196,7 @@ function RolesManagement() {
                     <td className="p-3">{role.status}</td>
                     <td className="p-3"><div className="flex max-w-lg flex-wrap gap-1">{role.permissions?.map(({ entity, action }) => <span className="rounded bg-muted px-2 py-1 text-xs" key={`${entity}:${action}`}>{entity}:{action}</span>)}</div></td>
                     <td className="p-3"><div className="flex justify-end gap-2">
-                      {canUpdate && role.identifier !== "SUDO_ADMIN" && <Button size="sm" variant="outline" onClick={() => beginEdit(role)}>Edit</Button>}
+                      {canUpdate && role.identifier !== "SUDO_ADMIN" && (isPlatformAdmin || role.identifier !== "SYS_ADMIN") && <Button size="sm" variant="outline" onClick={() => beginEdit(role)}>Edit</Button>}
                       {canDelete && !role.isSystem && <Button size="sm" variant="destructive" onClick={() => void handleDelete(role)}>Delete</Button>}
                     </div></td>
                   </tr>)}
@@ -179,10 +212,10 @@ function RolesManagement() {
         <DialogContent className="max-h-[90vh] overflow-y-auto">
           <DialogHeader><DialogTitle>{editingRole ? `Edit ${editingRole.name}` : "Create role"}</DialogTitle></DialogHeader>
           <form className="space-y-5" onSubmit={handleSave}>
-            {!editingRole && isPlatformAdmin && <div className="space-y-2"><Label htmlFor="role-tenant">Tenant</Label><select id="role-tenant" className="w-full rounded-md border bg-background px-3 py-2 text-sm" value={createTenantId} onChange={(event) => setCreateTenantId(event.target.value)}>{tenants.map((tenant) => <option key={tenant.tenantCode} value={tenant.tenantCode}>{tenant.name} ({tenant.tenantCode})</option>)}</select></div>}
+            {!editingRole && isPlatformAdmin && <div className="space-y-2"><Label htmlFor="role-tenant">Tenant</Label><select id="role-tenant" className="select-with-chevron w-full rounded-md border bg-background px-3 py-2 text-sm" value={createTenantId} onChange={(event) => setCreateTenantId(event.target.value)}>{tenants.map((tenant) => <option key={tenant.tenantCode} value={tenant.tenantCode}>{tenant.name} ({tenant.tenantCode})</option>)}</select></div>}
             <div><Label htmlFor="role-identifier">Permanent identifier</Label><Input id="role-identifier" value={roleIdentifier} onChange={(event) => setRoleIdentifier(event.target.value.toUpperCase())} placeholder="SUPPORT_AGENT" pattern="[A-Z][A-Z0-9_]*" required disabled={Boolean(editingRole)} /><p className="text-xs text-muted-foreground">Uppercase only. This identifier is permanent and links users to this role.</p></div>
             <div><Label htmlFor="role-name">Role name</Label><Input id="role-name" value={roleName} onChange={(event) => setRoleName(event.target.value)} placeholder="Support Agent" required disabled={Boolean(editingRole?.isSystem)} /></div>
-            <div><Label htmlFor="role-status">Status</Label><select id="role-status" className="border-input bg-background h-9 w-full rounded-md border px-3 text-sm" value={status} onChange={(event) => setStatus(event.target.value as RoleStatus)} disabled={Boolean(editingRole?.isSystem)}>{STATUSES.map((item) => <option key={item} value={item}>{item}</option>)}</select></div>
+            <div><Label htmlFor="role-status">Status</Label><select id="role-status" className="select-with-chevron border-input bg-background h-9 w-full rounded-md border px-3 text-sm" value={status} onChange={(event) => setStatus(event.target.value as RoleStatus)} disabled={Boolean(editingRole?.isSystem)}>{STATUSES.map((item) => <option key={item} value={item}>{item}</option>)}</select></div>
             <fieldset className="space-y-3">
               <legend className="text-sm font-medium">Permissions</legend>
               {ENTITIES.map((entity) => <div className="rounded-lg border p-3" key={entity}>
