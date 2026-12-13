@@ -53,7 +53,7 @@ export default function ChangePasswordDialog({ open, onOpenChange, userId,}: Cha
         try {
             setLoading(true);
             await updateUserPassword(userId, oldPassword, newPassword);
-            toast.success("Password updated successfully");
+            toast.success("Password updated successfully. You can keep using this session until it expires.");
 
             // Reset form
             setOldPassword("");
@@ -70,7 +70,7 @@ export default function ChangePasswordDialog({ open, onOpenChange, userId,}: Cha
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-[425px] rounded-2xl">
+            <DialogContent className="rounded-2xl sm:max-w-[425px] md:left-[calc(50%+8rem)]">
                 <DialogHeader>
                     <DialogTitle className="flex items-center gap-2">
                         <Lock className="w-5 h-5" />
