@@ -14,7 +14,7 @@ import { NavLink } from "react-router";
 import LogoutAction from "@/components/LogoutAction";
 
 const baseLinkClass =
-  "flex shrink-0 items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors";
+  "flex shrink-0 items-center gap-3 rounded-lg border border-transparent px-3 py-2.5 text-sm font-medium transition-all duration-200 ease-out hover:-translate-y-0.5";
 
 function DashboardSidebar() {
   const user = useAuth((state) => state.user);
@@ -64,7 +64,7 @@ function DashboardSidebar() {
           aria-expanded={!collapsed}
           title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           onClick={() => setCollapsed((current) => !current)}
-          className="hidden h-9 w-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground md:inline-flex"
+          className="hidden h-9 w-9 items-center justify-center rounded-md text-muted-foreground transition-all duration-200 hover:bg-accent hover:text-foreground hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:inline-flex"
         >
           {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
         </button>
@@ -73,7 +73,7 @@ function DashboardSidebar() {
           aria-label={collapsed ? "Show dashboard navigation" : "Hide dashboard navigation"}
           aria-expanded={!collapsed}
           onClick={() => setCollapsed((current) => !current)}
-          className="inline-flex h-9 items-center gap-2 rounded-md border px-3 text-sm text-muted-foreground hover:bg-accent md:hidden"
+          className="inline-flex h-9 items-center gap-2 rounded-md border px-3 text-sm text-muted-foreground transition-all duration-200 hover:border-primary/50 hover:bg-accent hover:text-foreground hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:hidden"
         >
           {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
           <span>{collapsed ? "Show menu" : "Hide menu"}</span>
@@ -92,8 +92,8 @@ function DashboardSidebar() {
             className={({ isActive }) =>
               `${baseLinkClass} ${collapsed ? "md:justify-center md:px-0" : ""} ${
                 isActive
-                  ? "bg-primary text-primary-foreground shadow-sm"
-                  : "text-muted-foreground hover:bg-accent hover:text-foreground"
+                  ? "bg-primary text-primary-foreground shadow-sm hover:border-primary/30 hover:bg-primary/90 hover:shadow-md hover:shadow-primary/20"
+                  : "text-muted-foreground hover:border-border hover:bg-accent hover:text-foreground hover:shadow-sm"
               }`
             }
           >

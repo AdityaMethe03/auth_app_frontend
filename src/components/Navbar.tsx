@@ -7,6 +7,15 @@ import LogoutAction from "@/components/LogoutAction";
 function Navbar() {
   const checkLogin = useAuth((state) => state.checkLogin);
   const user = useAuth((state) => state.user);
+  // const roleLabel = (user?.roles ?? [])
+  //   .map((role) =>
+  //     role
+  //       .toLowerCase()
+  //       .split("_")
+  //       .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+  //       .join(" "),
+  //   )
+  //   .join(", ");
 
   return (
     <nav className="sticky top-0 z-50 flex min-h-14 w-full flex-col items-center justify-between gap-4 border-b border-border bg-background px-5 py-3 md:h-14 md:flex-row md:gap-6 md:py-0">
@@ -27,9 +36,14 @@ function Navbar() {
       <div className="flex items-center gap-4 self-end md:self-auto">
         {checkLogin() ? (
           <>
-            <span className="max-w-64 truncate text-sm text-muted-foreground">
-              Welcome, {user?.name}
-            </span>
+            <div className="flex max-w-64 flex-col items-end leading-tight">
+              <span className="max-w-full truncate text-sm text-muted-foreground">
+                Welcome, {user?.name} [ {user?.roles || "None assigned"} ]
+              </span>
+              {/*<span className="max-w-full truncate text-xs text-muted-foreground/80">*/}
+              {/*  Role: {roleLabel || "None assigned"}*/}
+              {/*</span>*/}
+            </div>
 
             <span aria-hidden="true" className="h-6 border-l border-border" />
             <LogoutAction variant="icon" />
