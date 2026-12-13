@@ -61,7 +61,7 @@ export default function DeleteAccountDialog({
       // Redirect to home
       navigate("/");
     } catch (error: unknown) {
-      if ([401, 404].includes(getApiErrorStatus(error) ?? 0)) return;
+      if (getApiErrorStatus(error) === 401) return;
       toast.error(getApiErrorMessage(error, "Unable to delete your account."));
     } finally {
       setLoading(false);

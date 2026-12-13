@@ -61,7 +61,7 @@ export default function ChangePasswordDialog({ open, onOpenChange, userId,}: Cha
             setConfirmPassword("");
             onOpenChange(false);
         } catch (error: unknown) {
-            if ([401, 404].includes(getApiErrorStatus(error) ?? 0)) return;
+            if (getApiErrorStatus(error) === 401) return;
             toast.error(getApiErrorMessage(error, "Unable to update your password."));
         } finally {
             setLoading(false);

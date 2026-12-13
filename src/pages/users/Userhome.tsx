@@ -22,7 +22,7 @@ function Userhome() {
       setUser1(user1);
       toast.success("you are able to access secured apis")
     } catch (error) {
-      if ([401, 404].includes(getApiErrorStatus(error) ?? 0)) return;
+      if (getApiErrorStatus(error) === 401) return;
       toast.error(getApiErrorMessage(error, "Unable to load your account."));
     }
   };

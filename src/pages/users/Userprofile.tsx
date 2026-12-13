@@ -44,7 +44,7 @@ function Userprofile() {
       toast.success("Profile updated successfully");
       setIsEditing(false);
     } catch (error) {
-      if ([401, 404].includes(getApiErrorStatus(error) ?? 0)) return;
+      if (getApiErrorStatus(error) === 401) return;
       toast.error(getApiErrorMessage(error, "Unable to update your profile."));
     } finally {
       setLoading(false);

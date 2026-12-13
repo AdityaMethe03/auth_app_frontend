@@ -66,20 +66,11 @@ apiClient.interceptors.response.use(
     const original = error.config;
     const requestUrl = original?.url ?? "";
     const isAuthRequest = requestUrl.includes("/auth/");
-    const isMutation = ["POST", "PUT", "PATCH", "DELETE"].includes(
-      original?.method?.toUpperCase() ?? "",
-    );
-
     if (isAuthRequest) {
       return Promise.reject(error);
     }
 
     if (status === 403) {
-      return Promise.reject(error);
-    }
-
-    if (status === 404 && isMutation) {
-      endSession();
       return Promise.reject(error);
     }
 
