@@ -114,6 +114,7 @@ export interface Tenant {
   id: string;
   tenantCode: string;
   name: string;
+  applicationName: string;
   status: "ACTIVE" | "INACTIVE";
   createdAt: string;
   contactPerson: string;
@@ -129,6 +130,7 @@ export const getAllTenants = async () => {
 export const createTenant = async (input: {
   tenantCode: string;
   name: string;
+  applicationName: string;
   contactPerson: string;
   contactEmail: string;
   contactNumber: string;
@@ -139,9 +141,14 @@ export const createTenant = async (input: {
 
 export const updateTenant = async (
   tenantCode: string,
-  input: Pick<Tenant, "name" | "status">,
+  input: Pick<Tenant, "name" | "applicationName" | "status">,
 ) => {
   const response = await apiClient.put<Tenant>(`/tenants/update/${tenantCode}`, input);
+  return response.data;
+};
+
+export const getCurrentTenant = async () => {
+  const response = await apiClient.get<Tenant>("/tenants/current");
   return response.data;
 };
 

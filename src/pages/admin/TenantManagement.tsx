@@ -15,6 +15,8 @@ export default function TenantManagement() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [tenantCode, setTenantCode] = useState("");
   const [name, setName] = useState("");
+  const [applicationName, setApplicationName] = useState("");
+  const [editingTenant, setEditingTenant] = useState<Tenant | null>(null);
   const [contactPerson, setContactPerson] = useState("");
   const [contactEmail, setContactEmail] = useState("");
   const [contactNumber, setContactNumber] = useState("");
@@ -41,6 +43,7 @@ export default function TenantManagement() {
       const tenant = await createTenant({
         tenantCode: tenantCode.trim().toLowerCase(),
         name: name.trim(),
+        applicationName: applicationName.trim(),
         contactPerson: contactPerson.trim(),
         contactEmail: contactEmail.trim(),
         contactNumber: contactNumber.trim(),
@@ -49,6 +52,7 @@ export default function TenantManagement() {
       setDialogOpen(false);
       setTenantCode("");
       setName("");
+      setApplicationName("");
       setContactPerson("");
       setContactEmail("");
       setContactNumber("");
@@ -60,10 +64,31 @@ export default function TenantManagement() {
     }
   }
 
+  async function handleBrandUpdate(event: FormEvent) {
+    event.preventDefault();
+    if (!editingTenant) return;
+    setSaving(true);
+    try {
+      const updated = await updateTenant(editingTenant.tenantCode, {
+        name: editingTenant.name,
+        applicationName: applicationName.trim(),
+        status: editingTenant.status,
+      });
+      setTenants((current) => current.map((item) => item.tenantCode === updated.tenantCode ? updated : item));
+      setEditingTenant(null);
+      toast.success("Application name updated.");
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, "Unable to update application name."));
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function toggleStatus(tenant: Tenant) {
     try {
       const updated = await updateTenant(tenant.tenantCode, {
         name: tenant.name,
+        applicationName: tenant.applicationName,
         status: tenant.status === "ACTIVE" ? "INACTIVE" : "ACTIVE",
       });
       setTenants((current) => current.map((item) => item.tenantCode === tenant.tenantCode ? updated : item));
@@ -90,11 +115,12 @@ export default function TenantManagement() {
             <div className="table-scrollbar overflow-x-auto">
               <table className="w-full min-w-[1120px] text-left text-sm">
                 <thead className="border-b text-muted-foreground">
-                  <tr><th className="p-3">Tenant</th><th className="p-3">Code</th><th className="p-3">Contact person</th><th className="p-3">Contact email</th><th className="p-3">Contact number</th><th className="p-3">Status</th><th className="p-3 text-right">Actions</th></tr>
+                  <tr><th className="p-3">Tenant</th><th className="p-3">Application name</th><th className="p-3">Code</th><th className="p-3">Contact person</th><th className="p-3">Contact email</th><th className="p-3">Contact number</th><th className="p-3">Status</th><th className="p-3 text-right">Actions</th></tr>
                 </thead>
                 <tbody>
                   {tenants.map((tenant) => <tr className="border-b last:border-0" key={tenant.tenantCode}>
                     <td className="p-3"><div className="font-medium">{tenant.name}</div></td>
+                    <td className="p-3">{tenant.applicationName || "—"}</td>
                     <td className="p-3">{tenant.tenantCode}</td>
                     <td className="p-3">{tenant.contactPerson || "—"}</td>
                     <td className="p-3">{tenant.contactEmail || "—"}</td>
@@ -102,11 +128,12 @@ export default function TenantManagement() {
                     <td className="p-3">{tenant.status}</td>
                     <td className="p-3"><div className="flex justify-end gap-2">
                       {tenant.tenantCode !== "SYSTEM" && <>
+                        <Button size="sm" variant="outline" onClick={() => { setEditingTenant(tenant); setApplicationName(tenant.applicationName); }}>Edit brand</Button>
                         <Button size="sm" variant="outline" onClick={() => void toggleStatus(tenant)}>{tenant.status === "ACTIVE" ? "Deactivate" : "Activate"}</Button>
                       </>}
                     </div></td>
                   </tr>)}
-                  {!tenants.length && <tr><td className="p-8 text-center text-muted-foreground" colSpan={7}>No tenants found.</td></tr>}
+                  {!tenants.length && <tr><td className="p-8 text-center text-muted-foreground" colSpan={8}>No tenants found.</td></tr>}
                 </tbody>
               </table>
             </div>
@@ -119,12 +146,23 @@ export default function TenantManagement() {
           <DialogHeader><DialogTitle>Create tenant</DialogTitle></DialogHeader>
           <form className="space-y-4" onSubmit={handleCreate}>
             <div><Label htmlFor="tenant-name">Tenant name</Label><Input id="tenant-name" value={name} onChange={(event) => setName(event.target.value)} required /></div>
+            <div><Label htmlFor="tenant-application-name">Application name</Label><Input id="tenant-application-name" value={applicationName} onChange={(event) => setApplicationName(event.target.value)} maxLength={80} required /><p className="text-xs text-muted-foreground">Shown as the brand name to users in this tenant.</p></div>
             <div><Label htmlFor="tenant-code">Tenant code</Label><Input id="tenant-code" value={tenantCode} onChange={(event) => setTenantCode(event.target.value.toLowerCase())} pattern="[a-z0-9][a-z0-9-]{1,48}[a-z0-9]" minLength={3} maxLength={50} required /><p className="text-xs text-muted-foreground">Used to select this tenant during login.</p></div>
             <div><Label htmlFor="contact-person">Contact person</Label><Input id="contact-person" value={contactPerson} onChange={(event) => setContactPerson(event.target.value)} required /></div>
             <div><Label htmlFor="contact-email">Contact email</Label><Input id="contact-email" type="email" value={contactEmail} onChange={(event) => setContactEmail(event.target.value)} required /></div>
             <div><Label htmlFor="contact-number">Contact number</Label><Input id="contact-number" type="tel" value={contactNumber} onChange={(event) => setContactNumber(event.target.value)} required /></div>
             <p className="text-sm text-muted-foreground">System roles are created with the tenant. Add its SYS_ADMIN later from user management.</p>
             <DialogFooter><Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button><Button type="submit" disabled={saving}>{saving ? "Creating…" : "Create tenant"}</Button></DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={Boolean(editingTenant)} onOpenChange={(open) => { if (!open) setEditingTenant(null); }}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Update application name</DialogTitle></DialogHeader>
+          <form className="space-y-4" onSubmit={handleBrandUpdate}>
+            <div><Label htmlFor="edit-application-name">Application name</Label><Input id="edit-application-name" value={applicationName} onChange={(event) => setApplicationName(event.target.value)} maxLength={80} required /></div>
+            <DialogFooter><Button type="button" variant="outline" onClick={() => setEditingTenant(null)}>Cancel</Button><Button type="submit" disabled={saving}>{saving ? "Saving…" : "Save"}</Button></DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
